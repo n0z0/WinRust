@@ -120,11 +120,13 @@ pub(crate) fn rx_install() -> Result<(), String> {
     let sid = sid.as_str();
     ensure_user_hive_loaded(sid)?;
     let mut stopped = false;
+    let mut windows = 0;
     let r = with_payload(&["rust-explorer.exe", "rs-shell.exe"], |d| {
         // an antivirus may delete a freshly unpacked exe: find out before the running copies are stopped
         for n in ["rust-explorer.exe", "rs-shell.exe"] {
             staged(&d.join(n))?;
         }
+        windows = i18n::install::keep_folder_windows(&i18n::proc::pids("rust-explorer.exe"));
         for n in ["rs-shell.exe", "rust-explorer.exe"] {
             let _ = run("taskkill", &["/f", "/im", n]); // an update: a running exe cannot be overwritten
         }
@@ -209,6 +211,7 @@ pub(crate) fn rx_install() -> Result<(), String> {
     if r.is_err() && stopped && !first_setup && rx_dir().join("rs-shell.exe").is_file() && crate::task::run("rs-overlay").is_err() {
         let _ = Command::new(winrust_common::launch::system_program("explorer.exe")).arg(rx_lnk()).spawn();
     }
+    super::tools::reopen_folder_windows(windows, &rx_dir().join("rust-explorer.exe"));
     r
 }
 

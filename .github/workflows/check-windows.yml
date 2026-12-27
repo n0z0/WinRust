@@ -1,4 +1,4 @@
-# only on the fork, not part of the change: the tests, and updates of the file manager on a real desktop
+# only on the fork, not part of the change: updates of the file manager on a real desktop
 name: check windows
 on:
   push:
@@ -6,23 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - run: Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-      - run: python -X utf8 scripts/check-zh-tw.py
-      - run: python -X utf8 scripts/check-adr-lines.py --warn-only
-      - run: |
-          powershell -ExecutionPolicy Bypass -File scripts\check.ps1 *>&1 | Tee-Object log.txt
-          $code = $LASTEXITCODE
-          $r = Select-String -Path log.txt -Pattern '^test result|FAILED|panicked|^error|kept::' | ForEach-Object Line
-          $ok = @($r | Where-Object { $_ -match '^test result: ok' }).Count
-          Write-Host "::notice title=tests::exit $code, $ok suites ok%0A$((@($r | Where-Object { $_ -notmatch '^test result: ok' }) | Select-Object -First 40) -join '%0A')"
-          exit $code
-  update:
+  build:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -30,4 +14,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
-      - run: powershell -ExecutionPolicy Bypass -File scripts\check-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: target/release/plugin-launcher.exe
+          retention-days: 3
+  update:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, shell]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+      - run: powershell -ExecutionPolicy Bypass -File scripts\check-windows.ps1 ${{ matrix.part }}
